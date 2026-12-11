@@ -15,4 +15,9 @@ export default defineConfig([
     files: ['apps/web/**/*.{ts,tsx}'],
     extends: [reactHooks.configs.flat.recommended],
   },
+  {
+    // stdout carries JSON-RPC only, so logs must go to stderr (console.warn does too, but one way is clearer).
+    files: ['packages/mcp-audit-server/**/*.ts'],
+    rules: { 'no-console': ['error', { allow: ['error'] }] },
+  },
 ]);

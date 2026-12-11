@@ -31,6 +31,29 @@ Requires Node 22 or newer.
 
 A new post is written to MongoDB, picked up by one change stream, and sent to clients as Pusher event `inserted` on channel `posts`.
 
+### MCP audit server (`packages/mcp-audit-server`)
+
+A Model Context Protocol server (SDK v2, spec 2026-07-28) that gives developer agents one read-only tool:
+
+| Tool | Input | Result |
+|---|---|---|
+| `scan_env_secrets` | `{ dir }`, relative to the project root | Leaked keys, URLs with credentials, hardcoded secrets, Heroku URLs and `.env` files that git does not ignore. Values are masked. |
+
+Try it in the MCP Inspector from the repo root:
+
+```bash
+npx @modelcontextprotocol/inspector npx tsx packages/mcp-audit-server/src/index.ts
+```
+
+To add it to an MCP host, use the command `npx tsx packages/mcp-audit-server/src/index.ts` with the repo root as working directory.
+Do not start it with `npm run`: npm prints a banner to stdout.
+
+- **stdout is JSON-RPC only.** All logs go to stderr, because one stray line corrupts the protocol stream.
+- **`serveStdio`, not `server.connect(new StdioServerTransport())`:** the second form answers the 2026-07-28 opening request with "Method not found".
+- **Expected failures** (missing directory, path outside the project) return `isError: true` with a hint, so the agent can correct its call. The process keeps running.
+- **Secrets stay local.** A tool result is sent to the model provider, so previews are masked and the content of `.env` files is never read.
+- **stdio only.** A Streamable HTTP version would have to check the `Origin` header (403 on mismatch) and bind to `127.0.0.1`, so that a web page cannot reach the local server.
+
 ## Checks
 
 | Command | What it does |
