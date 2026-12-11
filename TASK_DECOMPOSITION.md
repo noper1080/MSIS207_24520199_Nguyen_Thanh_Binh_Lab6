@@ -78,3 +78,99 @@ S0-1 `chore` -> `docs(spec): add Ex 0.1 WBS` -> EX01-1 (`test`, `feat`) -> EX01-
 ### Decisions (Ex 0.1, confirmed by the developer)
 1. The app is named "Evidence Feed" (`<h1>` and page title).
 2. The Lab 5 Firebase project, Pusher app and Atlas cluster are reused, with a new `lab6` database.
+
+---
+
+## Ex 1.1 Replacing Legacy GridFS with Presigned Storage
+
+Source: slide "Exercise 1.1". Rules: section 7 (Ex 1.1). Documentation only.
+
+### EX11-1 Media upload architecture
+- **Goal:** a README section the developer can defend from memory.
+- **Contract:** section "Media upload architecture" in `README.md`:
+  1. Why GridFS was removed: abandoned packages; 255 KB chunks load the connection pool and RAM; no CDN edge cache or on-the-fly transforms, and every byte uses server bandwidth.
+  2. The 3-step flow: signature request with `{ mimeType, size }` -> binary sent directly to Cloudinary -> only the CDN URL and caption sent to the API.
+  3. Threat model table, one mitigation per threat: arbitrary upload, oversized file, spoofed MIME, URL injection, secret leakage. It states what Cloudinary does **not** enforce (see facts below).
+- **Files:** `README.md`.
+- **Acceptance:** covers every bullet of the slide; each claim matches what Ex 1.2 implements; no GridFS package in the repo.
+- **Verify:** read-through against the slide; the developer explains the flow without notes.
+- **Commit:** `docs(media): describe signed direct upload architecture and threat model`
+
+---
+
+## Ex 1.2 Express 5 Signing API and Upload Security
+
+Source: slide "Exercise 1.2" + slides "Sprint 2 Code Contract" parts A and B. Rules: sections 2, 3, 7, 11.
+
+**Checked facts (2026-12-11)**
+- Cloudinary signatures are valid for one hour from `timestamp`; there is no parameter for a shorter expiry (Cloudinary docs, "authentication signatures").
+- No signed Cloudinary parameter limits the file size (none documented). The `size` check happens before signing, so a client that lies about `size` is not stopped by the signature.
+- GHSA-qvfw-j98x-7q72 is a file size limit bypass through an async `fileFilter` (fixed in Multer 2.3.0), not a multipart boundary DoS as the slide says.
+
+**Slide code not copied:** `@aws-sdk/*` (provider is Cloudinary), `alert()`, `fetch` without `res.ok`, `React.FC`, unparsed `process.env` and responses.
+
+### EX12-1 Posts API with token guard and change stream
+- **Goal:** authenticated post creation, a public list, and one realtime broadcast per insert.
+- **Contract:**
+  - New workspace `apps/api` (TypeScript strict, `tsx`). `env.ts` parses `process.env` at startup and lists invalid key names only.
+  - `Post` model, indexes and `toPostDTO` as in section 7. Reads use `.lean()`.
+  - `GET /api/v2/posts` -> 200, newest first, limit 20. `POST /api/v2/posts` (Bearer) `{ caption, mediaUrl }` -> 201.
+  - `authorUid` and `username` come from the token only; unknown body keys are dropped. `mediaUrl` must start with `https://res.cloudinary.com/<cloud name>/`.
+  - `verifyFirebaseToken`: no Bearer header -> 401 `Missing token`; invalid token -> 401 `Unauthorized`.
+  - One error middleware: `ZodError` -> 400; `HttpError` -> its status; body parser errors (malformed JSON, body over 10 KB) keep their own 4xx status; anything else -> 500 `Internal Server Error`.
+  - `changeStream.ts`: one stream on `Post` inserts -> Pusher `posts` / `inserted` with the DTO; a failed trigger never crashes the process; reopen after a delay with a single timer.
+  - Boot order: env -> mongoose -> change stream -> listen.
+  - `scripts/dev-token.ts` prints an ID token for the test account.
+- **Files:** `apps/api/` `package.json`, `tsconfig.json`, `scripts/dev-token.ts`, and in `src/`: `server.ts`, `env.ts`, `changeStream.ts`, `middleware/verifyFirebaseToken.ts`, `middleware/errorHandler.ts`,
+  `models/Post.ts`, `routes/posts.ts`, `lib/` (`firebaseAdmin.ts`, `pusher.ts`, `httpError.ts`, `postSchemas.ts`, `postSchemas.test.ts`), `types/` (`express.d.ts`); root `package.json` (`dev:api` script), `README.md` (API setup).
+- **Acceptance:**
+  - Vitest: caption empty, blank or over 500 characters fails; foreign host, `http://` and look-alike host (`res.cloudinary.com.evil.com`) fail; `authorUid` in the body is dropped.
+  - `curl`: GET 200; POST without token 401, bad token 401, invalid body 400, malformed JSON 400, valid 201.
+  - One `inserted` event reaches the Pusher Debug Console per created post.
+- **Verify:** `npm run typecheck && npm run lint && npm run test`; the `curl` list above; Pusher Debug Console.
+- **Commits:**
+  1. `test(api): add create post validation cases` (failing first)
+  2. `feat(api): posts api with token guard, mongoose model and change stream`
+
+### EX12-2 Signed upload endpoint
+- **Goal:** a signature the server issues only to signed-in users, for an allowed image type and size.
+- **Contract:**
+  - `POST /api/v2/media/sign` (Bearer) `{ mimeType, size }` -> 200 `{ cloudName, apiKey, timestamp, folder, signature, allowedFormats }`.
+  - `mimeType` is one of `image/jpeg`, `image/png`, `image/webp`; `size` is a positive integer up to 5 MB.
+  - The API secret is used only to sign and is never in a response or log.
+  - Multer is not installed: no route receives file bytes. The README records the rules that would apply (`>= 2.3.0`, 5 MB limit, synchronous filter, magic bytes after buffering).
+  - `scripts/verify-upload.ts`: sign -> native `FormData` upload to Cloudinary -> prints `secure_url`.
+- **Files:** `apps/api/` `src/routes/media.ts`, `src/lib/signSchemas.ts`, `src/lib/signSchemas.test.ts`, `src/server.ts`, `scripts/verify-upload.ts`; `README.md`.
+- **Acceptance:**
+  - Vitest: each allowed type passes; `image/svg+xml`, `image/gif`, size 0, negative, fractional and 5 MB + 1 byte fail.
+  - `curl`: no token 401; wrong MIME or oversized 400; valid 200 with no secret in the body.
+  - `verify-upload.ts` prints a working CDN URL; a tampered parameter and a non-image file are both rejected by Cloudinary.
+- **Verify:** tests, the `curl` list, `verify-upload.ts`, and the CDN URL in a browser.
+- **Commits:**
+  1. `test(media): add sign request validation cases` (failing first)
+  2. `feat(media): cloudinary signing endpoint with mime and size guards`
+
+### EX12-3 MediaUpload form
+- **Goal:** a signed-in user posts an image and caption from the browser; the binary never passes through the API.
+- **Contract:**
+  - `components/MediaUpload.tsx`, rendered in `App` only when signed in: `<form onSubmit>` with a labelled file input (`accept` = the three types) and a labelled caption (1-500).
+  - Before signing, the client checks MIME type and the 5 MB limit (first tier); the API checks them again (second tier).
+  - `lib/api.ts`: sign request -> native `FormData` POST to Cloudinary (no manual `Content-Type`) -> `POST /api/v2/posts` with `{ caption, mediaUrl }`. Each step checks `res.ok` and Zod-parses the response it reads.
+  - Errors appear in `role="alert"` and keep the input for a retry; success is announced with `role="status"` and resets the form. Submit does nothing while a request is pending.
+- **Files:** `apps/web/src/` `components/MediaUpload.tsx`, `components/MediaUpload.module.css`, `lib/api.ts`, `lib/schemas.ts`, `lib/schemas.test.ts`, `App.tsx`.
+- **Acceptance:**
+  - Vitest: file check accepts the three types up to 5 MB and rejects other types and 5 MB + 1 byte; caption limits.
+  - Network: sign (JSON) -> Cloudinary (multipart, boundary set by the browser) -> posts (JSON). No binary reaches the API.
+  - No storage secret in `apps/web/dist`. Keyboard only and 375px work; zero console warnings.
+- **Verify:** tests; DevTools Network for one upload; grep on `dist` (section 15).
+- **Commits:**
+  1. `test(media): add client upload validation cases` (failing first)
+  2. `feat(media): direct upload form with client guards and native formdata`
+
+### Commit order
+`docs(spec): add Ex 1.1 and Ex 1.2 WBS` -> EX11-1 -> EX12-1 (`test`, `feat`) -> EX12-2 (`test`, `feat`) -> EX12-3 (`test`, `feat`).
+
+### Decisions (Ex 1.1, Ex 1.2, confirmed by the developer)
+1. Signature lifetime: sign with a timestamp 55 minutes in the past, so about 5 of Cloudinary's 60 minutes remain. `verify-upload.ts` proves that an expired signature is rejected.
+2. `allowed_formats` is signed with only the format of the requested `mimeType`.
+3. The upload form is added as EX12-3 (Sprint 2 part A and the native `FormData` requirement of Ex 0.2).

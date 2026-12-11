@@ -128,7 +128,7 @@ The server's JSON and the Pusher payload must match it exactly (section 7).
 **Components**
 - `PostStream` maps posts with `key={post._id}` on the mapped element. `EvidencePostCard` is an `<article>` with `<h3>` username, `<time dateTime>`, `<img alt={caption}>`, caption.
 - Like and Verify are `<button type="button" aria-pressed aria-label>` with local state (not persisted). No `<div className="post__option">`, no `console.log` inside JSX.
-- Stories strip, upload form, and Share are not part of the exercises (homework scope).
+- Stories strip and Share are not part of the exercises (homework scope). The upload form is `MediaUpload` (Ex 1.2, section 7).
 
 ## 7. Signed Media Upload and Post API (Ex 1.1, 1.2)
 
@@ -153,8 +153,9 @@ and the threat model (arbitrary upload, oversized file, spoofed MIME, URL inject
 | `POST /api/v2/media/sign` | Bearer | `{ mimeType, size }` | 200 `{ cloudName, apiKey, timestamp, folder, signature, allowedFormats }` | 400 invalid MIME or size; 401 |
 
 - `POST /api/v2/media/sign`: Zod `{ mimeType: enum('image/jpeg','image/png','image/webp'), size: number, int, positive, max 5 MB }`.
-  Sign with `cloudinary.utils.api_sign_request({ timestamp, folder: 'evidence-feed', allowed_formats: 'jpg,png,webp' }, env.CLOUDINARY_API_SECRET)`;
-  the client must send exactly the signed params. The API secret never leaves the server. Do not invent expiry fields: Cloudinary decides how long a timestamp is valid (verify in its docs and state it in the README).
+  Sign with `cloudinary.utils.api_sign_request({ timestamp, folder: 'evidence-feed', allowed_formats }, env.CLOUDINARY_API_SECRET)`, where `allowed_formats` is only the format of the requested `mimeType` (`jpg`, `png` or `webp`);
+  the client must send exactly the signed params. The API secret never leaves the server. Do not invent expiry fields: Cloudinary accepts a signature for one hour after `timestamp`,
+  so the server signs with a timestamp 55 minutes in the past, which leaves about 5 minutes (slide: `expiresIn <= 300s`). State it in the README.
 - `POST /api/v2/posts`: `authorUid` and `username` come from the **token** (`username = req.user.name ?? email local part`), never from the body.
   `mediaUrl` must start with `https://res.cloudinary.com/<CLOUDINARY_CLOUD_NAME>/` (reject any other host with 400). The database stores only the CDN URL and metadata.
 - `changeStream.ts`: **one** stream, `Post.watch([{ $match: { operationType: 'insert' } }])`; on insert, `pusher.trigger('posts', 'inserted', toPostDTO(doc))` inside `try/catch`
@@ -163,7 +164,9 @@ and the threat model (arbitrary upload, oversized file, spoofed MIME, URL inject
 - Multer is **not** used unless the instructor confirms an avatar route. If it is added: `multer >= 2.3.0`, `memoryStorage`, `limits.fileSize <= 5 MB`, a **synchronous** `fileFilter`
   (never `async`; the advisory GHSA-qvfw-j98x-7q72 is a size-limit bypass with an async filter), and the **magic-byte check runs on the buffer after upload**, because `fileFilter` cannot see file content
   (JPEG `FF D8 FF`, PNG `89 50 4E 47`). Magic bytes do not apply to the signed-upload flow because the server never sees those bytes.
-- Verification helpers (no UI needed for this exercise): `apps/api/scripts/dev-token.ts` gets an ID token with `fetch` to the Firebase Auth REST API using `TEST_EMAIL`/`TEST_PASSWORD` from the local env;
+- `MediaUpload.tsx` (web, signed-in users only): labelled file input and caption, client check of MIME and 5 MB before signing, native `FormData` sent straight to Cloudinary, then `POST /api/v2/posts` with the CDN URL.
+  Check `res.ok` and Zod-parse every response; errors in `role="alert"`, never `alert()`.
+- Verification helpers: `apps/api/scripts/dev-token.ts` gets an ID token with `fetch` to the Firebase Auth REST API using `TEST_EMAIL`/`TEST_PASSWORD` from the local env;
   `apps/api/scripts/verify-upload.ts` calls sign, then uploads a small local image with native `FormData` to Cloudinary and prints the resulting `secure_url`. Both read secrets only from env.
 
 ## 8. MCP Server v2 (Ex 2.1)
@@ -214,7 +217,7 @@ and the threat model (arbitrary upload, oversized file, spoofed MIME, URL inject
 
 ## 12. Recorded Decisions (assumptions; the developer will confirm with the instructor)
 
-1. **Sprints folded into exercises:** Sprint 1 -> Ex 0.2 (feed shell), Sprint 2 -> Ex 1.2 (signing + persistence, verified by scripts), Sprint 3 -> Ex 2.1 + 2.2 + 3.1.
+1. **Sprints folded into exercises:** Sprint 1 -> Ex 0.2 (feed shell), Sprint 2 -> Ex 1.2 (signing + persistence, verified by scripts, and the `MediaUpload` form), Sprint 3 -> Ex 2.1 + 2.2 + 3.1.
 2. **Provider:** Cloudinary (not R2). The slide code for R2 (`@aws-sdk/*`) is not used.
 3. **Tool set:** Ex 2.1 = `scan_env_secrets`; Ex 2.2 = `propose_a11y_patch` (mutating, gated). HW2 adds `audit_wcag_route` (Playwright `ariaSnapshot`). Sprint 3 names (`check_env_leaks`, `audit_wcag_buttons`) are not built separately.
 4. **Step limit:** 15 (the 20 on the Ex 2.2 slide conflicts with the rubric and other slides).
@@ -238,7 +241,7 @@ and the threat model (arbitrary upload, oversized file, spoofed MIME, URL inject
 | Ex 0.1 | 2 (env, firebase, schemas, `AuthProvider`, `createRoot`; `AuthDialog` form) | Ex 2.1 | 1 |
 | Ex 0.2 | 2 (types, `usePosts`, `usePusherDelta`, `mergePosts`; `PostStream` and card) | Ex 2.2 | 1 (tool, agent, runner together) |
 | Ex 1.1 (README architecture section) | 1 `docs` | Ex 3.1 | 2 (`AGENTS.md`; CI workflow + E2E) |
-| Ex 1.2 | 2 (Post model, routes, change stream; signing route + guards) | Ex 3.2 | 0 |
+| Ex 1.2 | 3 (Post model, routes, change stream; signing route + guards; `MediaUpload` form) | Ex 3.2 | 0 |
 
 - One `docs(spec)` per WBS section (before its code). Pure logic gets a `test(...)` commit before its implementation. `docs(audit)` for audit updates.
 - If a plan has more tasks or commits than the numbers above, stop and merge before asking for code.
