@@ -20,37 +20,6 @@
   margin: 0 0 0.5rem;
 }
 
-.field {
-  display: grid;
-  gap: 0.25rem;
-}
-
-.field label {
-  font-weight: 600;
-}
-
-.field input {
-  min-height: 2.75rem;
-  width: 100%;
-  padding: 0.5rem 0.75rem;
-  border: 1px solid var(--color-border);
-  border-radius: 0.5rem;
-  font: inherit;
-  color: inherit;
-  background: var(--color-surface);
-}
-
-.field input[aria-invalid='true'] {
-  border: 2px solid var(--color-danger);
-}
-
-.fieldError {
-  min-height: 1.5em;
-  margin: 0;
-  font-size: 0.875rem;
-  color: var(--color-danger);
-}
-
 .formError {
   margin: 0;
   padding: 0.75rem;

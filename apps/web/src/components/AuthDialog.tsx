@@ -1,7 +1,8 @@
-import { useEffect, useId, useRef, useState, type ComponentProps, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { FirebaseError } from 'firebase/app';
 import { useAuth } from '../context/AuthProvider';
 import { LoginSchema, RegisterSchema } from '../lib/schemas';
+import { Field } from './Field';
 import styles from './AuthDialog.module.css';
 
 type Mode = 'signIn' | 'register';
@@ -25,32 +26,6 @@ function toErrorMessage(error: unknown): string {
     default:
       return 'Something went wrong. Please try again.';
   }
-}
-
-interface FieldProps extends ComponentProps<'input'> {
-  label: string;
-  error: string | undefined;
-}
-
-function Field({ label, error, ...inputProps }: FieldProps) {
-  const id = useId();
-  const errorId = `${id}-error`;
-
-  return (
-    <div className={styles.field}>
-      <label htmlFor={id}>{label}</label>
-      <input
-        {...inputProps}
-        id={id}
-        aria-invalid={error ? true : undefined}
-        aria-describedby={error ? errorId : undefined}
-      />
-      {/* Always rendered: the reserved line keeps buttons from moving under the pointer on blur. */}
-      <p id={errorId} role="alert" className={styles.fieldError}>
-        {error}
-      </p>
-    </div>
-  );
 }
 
 function AuthForm({ titleId, onClose }: { titleId: string; onClose: () => void }) {

@@ -157,7 +157,8 @@ Source: slide "Exercise 1.2" + slides "Sprint 2 Code Contract" parts A and B. Ru
   - Before signing, the client checks MIME type and the 5 MB limit (first tier); the API checks them again (second tier).
   - `lib/api.ts`: sign request -> native `FormData` POST to Cloudinary (no manual `Content-Type`) -> `POST /api/v2/posts` with `{ caption, mediaUrl }`. Each step checks `res.ok` and Zod-parses the response it reads.
   - Errors appear in `role="alert"` and keep the input for a retry; success is announced with `role="status"` and resets the form. Submit does nothing while a request is pending.
-- **Files:** `apps/web/src/` `components/MediaUpload.tsx`, `components/MediaUpload.module.css`, `lib/api.ts`, `lib/schemas.ts`, `lib/schemas.test.ts`, `App.tsx`.
+- **Files:** `apps/web/src/` `components/MediaUpload.tsx`, `components/MediaUpload.module.css`, `lib/api.ts`, `lib/schemas.ts`, `lib/schemas.test.ts`, `App.tsx`,
+  `components/Field.tsx` and `components/Field.module.css` (moved out of `AuthDialog` so both forms share it).
 - **Acceptance:**
   - Vitest: file check accepts the three types up to 5 MB and rejects other types and 5 MB + 1 byte; caption limits.
   - Network: sign (JSON) -> Cloudinary (multipart, boundary set by the browser) -> posts (JSON). No binary reaches the API.
