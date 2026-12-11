@@ -229,3 +229,49 @@ Pusher does not replay events: posts created while a client is offline appear af
 
 ### Open questions (Ex 0.2)
 None. Like and Verify stay local (section 6).
+
+---
+
+## Ex 2.1 Custom MCP Server (v2 SDK)
+
+Source: slide "Exercise 2.1" + slide "Sprint 3 Code Contract" part A. Rules: section 8; sections 2, 3, 11.
+
+**Checked facts (2026-12-11, `@modelcontextprotocol/server` 2.5.0, spec 2026-07-28)**
+- `new StdioServerTransport()` + `server.connect()` (slide code) answers the 2026-07-28 opening request `server/discover` with `-32601 Method not found`: it only speaks the 2025 protocol.
+- `serveStdio(factory)` answers `server/discover` with `supportedVersions: ["2026-07-28"]` and still accepts the older `initialize`. It is used here.
+
+**Slide code not copied:** the hand-wired transport (above), `catch (err: any)`, a missing `outputSchema` and `structuredContent`, and a handler that always answers "Clean" without scanning.
+The slide's tool name `check_env_leaks` is our `scan_env_secrets` (section 12, decision 3).
+
+### EX21-1 MCP audit server with scan_env_secrets
+- **Goal:** a read-only MCP tool that finds leaked secrets in the repo and never exposes their values to the model.
+- **Contract:**
+  - New workspace `packages/mcp-audit-server` (TypeScript strict, `zod/v4`), started with `tsx src/index.ts` over stdio through `serveStdio`.
+  - `scan_env_secrets({ dir })` via `server.registerTool` with `description`, `inputSchema`, `outputSchema` and `annotations: { readOnlyHint: true }`.
+    - Success: `{ content: [{ type: 'text', text }], structuredContent: { findings, filesScanned } }`; each finding is `{ file, line, rule, preview }`.
+    - Expected failure (missing directory, path outside the project): `{ isError: true, content: [...] }`; the process keeps running.
+  - `dir` is relative to the project root. The root comes from the package location, not from the working directory, which differs per host. Links are resolved before the "inside the root" check.
+  - Rules: private key block, `AIza` key, URL with embedded credentials, hardcoded Cloudinary / Pusher / Firebase secret, Heroku URL, and a `.env*` file (except `.env.example`) that git does not ignore.
+    Placeholders such as `<password>` or `your-pusher-secret` are not findings.
+  - The contents of `.env*` files are never read: holding secrets is their purpose, so only a missing ignore rule is reported.
+  - `preview` masks the value (at most the first 4 characters). Skips `node_modules`, `.git`, `dist`, binary files and files over 1 MB.
+  - stdout carries JSON-RPC only; logs use `console.error`. ESLint allows only `console.error` in this package.
+  - Streamable HTTP is documented in the README (Origin check -> 403, bind to `127.0.0.1`) but not built.
+- **Files:** `packages/mcp-audit-server/` `package.json`, `tsconfig.json`, `src/index.ts`, `src/tools/scanEnvSecrets.ts` (pure scan), `src/tools/scanEnvSecretsTool.ts` (file access and registration),
+  `src/tools/scanEnvSecrets.test.ts`; `eslint.config.js`, `README.md`.
+- **Acceptance:**
+  - Vitest: every rule finds its planted sample; no preview contains the full secret; placeholders and `process.env` reads are clean.
+    Samples on disk are created in a temp directory at test time, never committed.
+  - Traversal (`../..`), an absolute path outside the root and a missing directory return `isError`, and the next call still works.
+  - `server/discover` answers 2026-07-28; `tools/list` shows both schemas; every stdout line parses as JSON.
+  - Scanning `apps` in this repo reports zero findings.
+- **Verify:** `npm run typecheck && npm run lint && npm run test`; raw JSON-RPC requests over stdio; MCP Inspector.
+- **Commits:**
+  1. `test(mcp): add secret scanner cases` (failing first)
+  2. `feat(mcp): stdio audit server with scan_env_secrets tool`
+
+### Commit order
+`docs(spec): add Ex 2.1 WBS` -> EX21-1 (`test`, `feat`).
+
+### Open questions (Ex 2.1)
+None.
