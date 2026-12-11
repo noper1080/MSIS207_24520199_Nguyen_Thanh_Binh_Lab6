@@ -20,11 +20,14 @@ Requires Node 22 or newer.
    - Pusher: App Keys (`app_id`, `key`, `secret`, `cluster`). Firebase: the service account (`project_id`, `client_email`, `private_key`). Cloudinary: cloud name, API key, API secret.
 2. `npm run dev:api` starts the API on http://localhost:3000.
 3. `npm run dev-token -w apps/api` prints an ID token for `TEST_EMAIL` to use with `curl`.
+4. With the API running, `npm run verify-upload -w apps/api` uploads a 1x1 PNG through a real signature, then checks that Cloudinary rejects
+   a changed parameter, a fake image and an expired signature. Each run leaves one test image in the `evidence-feed` folder.
 
 | Endpoint | Auth | Result |
 |---|---|---|
 | `GET /api/v2/posts` | none | 200, newest 20 posts |
 | `POST /api/v2/posts` `{ caption, mediaUrl }` | Bearer ID token | 201 with the post; 400 invalid body; 401 missing or invalid token |
+| `POST /api/v2/media/sign` `{ mimeType, size }` | Bearer ID token | 200 with the signed upload parameters; 400 wrong type or over 5 MB; 401 missing or invalid token |
 
 A new post is written to MongoDB, picked up by one change stream, and sent to clients as Pusher event `inserted` on channel `posts`.
 
@@ -72,7 +75,7 @@ sequenceDiagram
 |---|---|---|
 | Arbitrary upload by strangers | Signing requires a valid Firebase ID token. Folder and format are part of the signature, which stays valid for about 5 minutes. | Within those minutes one signature can be used for more than one upload. |
 | Oversized file | The browser and the API both reject a declared size over 5 MB. | Cloudinary documents no signed size limit, so a modified client can declare a false size. |
-| Spoofed MIME type | The signature allows only the format of the declared type (`jpg`, `png` or `webp`); Cloudinary rejects other formats. | The API never sees the bytes, so this check is delegated to Cloudinary. |
+| Spoofed MIME type | The signature allows only the format of the declared type (`jpg`, `png` or `webp`); Cloudinary detects the real format from the content and rejects others (a JPEG renamed to `.png` gets HTTP 400). | The API never sees the bytes, so this check is delegated to Cloudinary. |
 | URL injection in a post | `mediaUrl` must start with `https://res.cloudinary.com/<cloud name>/`. React renders every value as text. | A user can post the URL of another image in the same Cloudinary account. |
 | Secret leakage | The API secret exists only in the API environment. The browser receives a signature, never the secret. `VITE_*` values are public. | None known. |
 

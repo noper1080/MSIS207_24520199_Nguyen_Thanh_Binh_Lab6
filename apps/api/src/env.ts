@@ -16,6 +16,8 @@ const EnvSchema = z.object({
   // Stored on one line with escaped newlines.
   FIREBASE_PRIVATE_KEY: required.transform((value) => value.replace(/\\n/g, '\n')),
   CLOUDINARY_CLOUD_NAME: required,
+  CLOUDINARY_API_KEY: required,
+  CLOUDINARY_API_SECRET: required,
 });
 
 const result = EnvSchema.safeParse(process.env);

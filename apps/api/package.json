@@ -6,9 +6,11 @@
   "scripts": {
     "dev": "tsx watch --env-file=.env src/server.ts",
     "typecheck": "tsc --noEmit",
-    "dev-token": "tsx --env-file=.env --env-file=../web/.env scripts/dev-token.ts"
+    "dev-token": "tsx --env-file=.env --env-file=../web/.env scripts/dev-token.ts",
+    "verify-upload": "tsx --env-file=.env --env-file=../web/.env scripts/verify-upload.ts"
   },
   "dependencies": {
+    "cloudinary": "^2.11.0",
     "cors": "^2.8.6",
     "express": "^5.3.0",
     "firebase-admin": "^14.6.0",
