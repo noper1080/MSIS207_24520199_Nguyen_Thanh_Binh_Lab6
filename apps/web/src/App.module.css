@@ -43,6 +43,9 @@
 }
 
 .main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.5rem;
   max-width: 40rem;
   margin: 0 auto;
   padding: 1rem;

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { AuthDialog } from './components/AuthDialog';
 import { MediaUpload } from './components/MediaUpload';
+import { PostStream } from './components/PostStream';
 import { useAuth } from './context/AuthProvider';
 import styles from './App.module.css';
 
@@ -29,7 +30,7 @@ export function App() {
       </header>
       <main id="main" className={styles.main} tabIndex={-1}>
         {signedIn && <MediaUpload />}
-        <p>Posts will appear here.</p>
+        <PostStream />
       </main>
       <AuthDialog open={dialogOpen} onClose={() => setDialogOpen(false)} />
     </>
