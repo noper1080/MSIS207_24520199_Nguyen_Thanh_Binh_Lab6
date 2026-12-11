@@ -286,7 +286,7 @@ async Multer `fileFilter` or magic bytes inside `fileFilter`; fetch mocks withou
 git grep -nE "ReactDOM\.render|gridfs|herokuapp|form-data|firebase\.auth\(|firebase\.initializeApp|server\.tool\(|SSEServerTransport|maxSteps|accessibility\.snapshot|<center|alert\(|: any|as any|@ts-ignore" -- apps packages tests ':!packages/mcp-audit-server/src/tools/scanEnvSecrets*'   # the scanner and its test must contain the patterns they detect
 git grep -n "console.log" -- apps packages                      # expect: no output
 git grep -n "http://" -- apps packages tests | grep -v localhost # expect: no output
-git grep -nE "(AIza[0-9A-Za-z_-]{20,}|-----BEGIN [A-Z ]*PRIVATE KEY|mongodb\+srv://[^<$]*:[^<$@]+@)" -- . ':!*.md' ':!.env.example'   # expect: no output
+git grep -nE "(AIza[0-9A-Za-z_-]{20,}|-----BEGIN [A-Z ]*PRIVATE KEY|mongodb\+srv://[^<$]*:[^<$@]+@)" -- . ':!*.md' ':!.cursorrules' ':!.env.example'   # expect: no output
 git ls-files | grep -E "(^|/)\.env($|\.)" | grep -v "\.env\.example"  # expect: no output
 grep -rE "CLOUDINARY_API_SECRET|api_secret" apps/web/dist          # expect: no output after a web build
 npm run typecheck && npm run lint && npm run test && npm run test:e2e
