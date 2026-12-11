@@ -19,3 +19,50 @@ Requires Node 22 or newer.
 | `npm run typecheck` | `tsc --noEmit` in every package |
 | `npm run lint` | ESLint, zero warnings allowed |
 | `npm run test` | Vitest (pure logic) |
+
+## Media upload architecture
+
+Images go from the browser straight to Cloudinary. The API only signs uploads and stores the resulting URL; it never receives file bytes.
+
+### Why not GridFS
+
+- **Abandoned packages:** `gridfs-stream` is deprecated and broken on MongoDB driver 6 and later. `multer-gridfs-storage` received patches, but MongoDB is still the wrong place to serve media from.
+- **Resource pressure:** every file is split into 255 KB chunks. Reading one image means many documents, which occupy the connection pool and the RAM that queries need.
+- **No edge delivery:** files in a database have no CDN cache and no on-the-fly resizing, and every view costs API bandwidth.
+
+### The 3-step flow
+
+```mermaid
+sequenceDiagram
+    participant B as Browser
+    participant A as API (Express 5)
+    participant C as Cloudinary
+    participant M as MongoDB
+    B->>A: 1. POST /api/v2/media/sign (ID token, mimeType, size)
+    A-->>B: signature, timestamp, folder, allowed format
+    B->>C: 2. Image bytes + signed parameters
+    C-->>B: CDN URL (secure_url)
+    B->>A: 3. POST /api/v2/posts (ID token, caption, mediaUrl)
+    A->>M: URL and metadata only
+```
+
+1. **Sign:** a signed-in user declares the MIME type and size. The API checks both and signs the upload parameters with the API secret.
+2. **Upload:** the browser sends the binary and exactly those signed parameters to Cloudinary. Changing any signed parameter breaks the signature.
+3. **Persist:** the API checks the URL and stores it with the caption and the author taken from the verified token.
+
+### Threat model
+
+| Threat | Mitigation | What remains |
+|---|---|---|
+| Arbitrary upload by strangers | Signing requires a valid Firebase ID token. Folder and format are part of the signature, which stays valid for about 5 minutes. | Within those minutes one signature can be used for more than one upload. |
+| Oversized file | The browser and the API both reject a declared size over 5 MB. | Cloudinary documents no signed size limit, so a modified client can declare a false size. |
+| Spoofed MIME type | The signature allows only the format of the declared type (`jpg`, `png` or `webp`); Cloudinary rejects other formats. | The API never sees the bytes, so this check is delegated to Cloudinary. |
+| URL injection in a post | `mediaUrl` must start with `https://res.cloudinary.com/<cloud name>/`. React renders every value as text. | A user can post the URL of another image in the same Cloudinary account. |
+| Secret leakage | The API secret exists only in the API environment. The browser receives a signature, never the secret. `VITE_*` values are public. | None known. |
+
+**Signature lifetime.** Cloudinary accepts a signature for one hour after its `timestamp` and offers no shorter setting. The API signs with a timestamp
+55 minutes in the past, which leaves about 5 minutes. This relies on an accurate server clock.
+
+**Multer** is not used, because no route receives a file. If a small avatar proxy were added, it would need `multer >= 2.3.0`
+(GHSA-qvfw-j98x-7q72: size limit bypass through an async `fileFilter`), memory storage, a 5 MB `limits.fileSize`, a synchronous `fileFilter`,
+and a magic-byte check on the buffer after upload.
