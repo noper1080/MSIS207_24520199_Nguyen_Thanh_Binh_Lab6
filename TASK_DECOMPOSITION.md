@@ -175,3 +175,57 @@ Source: slide "Exercise 1.2" + slides "Sprint 2 Code Contract" parts A and B. Ru
 1. Signature lifetime: sign with a timestamp 55 minutes in the past, so about 5 of Cloudinary's 60 minutes remain. `verify-upload.ts` proves that an expired signature is rejected.
 2. `allowed_formats` is signed with only the format of the requested `mimeType`.
 3. The upload form is added as EX12-3 (Sprint 2 part A and the native `FormData` requirement of Ex 0.2).
+
+---
+
+## Ex 0.2 Native FormData, Stable Keys and Delta Feed Sync
+
+Source: slide "Exercise 0.2" + slide "Sprint 1 Code Contract" (`types/post.ts`, `useSocialFeed.ts`). Rules: sections 2, 3, 4, 6.
+Done after Ex 1.2 because it needs `GET /api/v2/posts` and the `inserted` event. The native `FormData` requirement is already met by EX12-3.
+
+**Slide code not copied**
+- `useState<Post[]>(initialPosts)` reads its argument only on the first render, when the list is still empty, so the fetched posts would never show. Live posts get their own state and the list is derived (section 6).
+- `z.string().url()` / `.datetime()` are deprecated in Zod 4: use `z.url()` / `z.iso.datetime()`.
+
+### EX02-1 Typed feed data with realtime merge
+- **Goal:** one initial fetch, then new posts arrive through Pusher without refetching the collection.
+- **Contract:**
+  - `types/post.ts`: `PostSchema { _id, authorUid, username, caption, mediaUrl, createdAt }`; `Post` from `z.infer`. Same shape as `toPostDTO` in the API.
+  - `lib/mergePosts.ts` (pure): `addPost(prev, post)` returns the same array when `_id` is already there, else the post first; `mergePosts(initial, live)` deduplicates by `_id` and sorts newest first.
+  - `hooks/usePosts.ts`: `GET /api/v2/posts` with `AbortController`, `res.ok` check and Zod parse. Returns `{ status: 'loading' | 'success' | 'error', data, error }` and `retry`. An abort is never shown as an error.
+  - `hooks/usePusherDelta.ts`: `usePusherDelta(initialPosts)` returns the merged list. One effect, deps `[]`; payload checked with `PostSchema.safeParse`, invalid ones dropped (warning in dev only).
+    Cleanup in order: `channel.unbind_all()`, `pusher.unsubscribe('posts')`, `pusher.disconnect()`.
+- **Files:** `apps/web/` `package.json` (`pusher-js`), and in `src/`: `types/post.ts`, `lib/mergePosts.ts`, `lib/mergePosts.test.ts`, `lib/api.ts`, `hooks/usePosts.ts`, `hooks/usePusherDelta.ts`.
+- **Acceptance:**
+  - Vitest: duplicate `_id` (live twice, and live + initial), out-of-order delivery, empty initial list, inputs not mutated; a DTO-shaped post passes `PostSchema`, a bad URL or date fails.
+  - No `any`; every boundary is parsed.
+- **Verify:** `npm run typecheck && npm run lint && npm run test`.
+- **Commits:**
+  1. `test(feed): add merge and post schema cases` (failing first)
+  2. `feat(feed): typed post fetch with pusher delta merge`
+
+### EX02-2 PostStream and EvidencePostCard
+- **Goal:** an accessible feed that updates live.
+- **Contract:**
+  - `components/PostStream.tsx`: section with an `<h2>`; loading text, error with a retry button, empty text, or the list. `key={post._id}` on the element returned by `.map()`.
+  - `components/EvidencePostCard.tsx`: `<article>` with `<h3>` username, `<time dateTime>`, `<img alt={caption}>` with `width`/`height` (lazy except the first card), caption.
+  - Like and Verify: `<button type="button" aria-pressed>` with a static label that names the post's author; local state, not persisted.
+  - `App.tsx`: `PostStream` replaces the placeholder text and is visible when signed out.
+- **Files:** `apps/web/src/` `components/PostStream.tsx`, `components/PostStream.module.css`, `components/EvidencePostCard.tsx`, `components/EvidencePostCard.module.css`, `App.tsx`.
+- **Acceptance:**
+  - A post shared in one tab appears at the top of a second tab without a reload, once, and Network shows no new `GET /posts`.
+  - Exactly one open Pusher connection; none left after unmount. A Like stays on its post when a new one arrives above it (stable keys).
+  - API down: readable error, and retry works. A caption of `<img src=x onerror=alert(1)>` is shown as text.
+  - Keyboard only; 375px; targets >= 44x44px; no React warnings; zero console warnings in the production build.
+    (In dev, `StrictMode` mounts effects twice on purpose, so the browser may report one socket closed early.)
+- **Verify:** two tabs; DevTools Network (Fetch/XHR and Socket); checkpoint greps (section 15).
+- **Commit:** `feat(feed): live post stream with accessible evidence cards`
+
+### Commit order
+`docs(spec): add Ex 0.2 WBS` -> EX02-1 (`test`, `feat`) -> EX02-2 (`feat`).
+
+### Known limit (Ex 0.2)
+Pusher does not replay events: posts created while a client is offline appear after a reload. A full refetch on every event is exactly what this exercise removes.
+
+### Open questions (Ex 0.2)
+None. Like and Verify stay local (section 6).
