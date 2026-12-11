@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { env } from './env';
 import { auth } from './firebase';
 import type { UploadInput } from './schemas';
+import { PostSchema, type Post } from '../types/post';
 
 const TIMEOUT_MS = 60_000;
 
@@ -21,6 +22,21 @@ const SignatureSchema = z.object({
 
 const CloudinaryUploadSchema = z.object({ secure_url: z.url() });
 
+/** Reads a JSON body; a non-2xx status becomes an ApiError with the API's own message. */
+async function readJson(response: Response): Promise<unknown> {
+  const data: unknown = await response.json().catch(() => null);
+  if (!response.ok) {
+    const parsed = ErrorBodySchema.safeParse(data);
+    throw new ApiError(parsed.success ? parsed.data.error : `Request failed (HTTP ${response.status})`);
+  }
+  return data;
+}
+
+export async function fetchPosts(signal: AbortSignal): Promise<Post[]> {
+  const response = await fetch(new URL('/api/v2/posts', env.VITE_API_URL), { signal });
+  return z.array(PostSchema).parse(await readJson(response));
+}
+
 async function postJson(path: string, body: unknown, signal: AbortSignal): Promise<unknown> {
   const idToken = await auth.currentUser?.getIdToken();
   if (!idToken) throw new ApiError('Your session has ended. Sign in again.');
@@ -31,12 +47,7 @@ async function postJson(path: string, body: unknown, signal: AbortSignal): Promi
     body: JSON.stringify(body),
     signal,
   });
-  const data: unknown = await response.json().catch(() => null);
-  if (!response.ok) {
-    const parsed = ErrorBodySchema.safeParse(data);
-    throw new ApiError(parsed.success ? parsed.data.error : `Request failed (HTTP ${response.status})`);
-  }
-  return data;
+  return readJson(response);
 }
 
 /** Signs, uploads the binary straight to Cloudinary, then stores only its CDN URL and the caption. */
