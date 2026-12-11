@@ -12,6 +12,22 @@ Requires Node 22 or newer.
    - Pusher: Channels -> your app -> App Keys (`key` and `cluster` only, never `secret`).
 3. `npm run dev:web` starts the web app on http://localhost:5173.
 
+### API (`apps/api`)
+
+1. Copy the API block of `.env.example` to `apps/api/.env` and fill it in:
+   - MongoDB Atlas: Database -> Connect -> Drivers. Pick the oldest Node.js driver version to get the `mongodb://` form, and put `lab6` as the database name.
+     Mongoose 8 uses a MongoDB driver with a critical advisory for `mongodb+srv://` (GHSA-qmhq-mh7j-xr7c); the `mongodb://` form is not affected.
+   - Pusher: App Keys (`app_id`, `key`, `secret`, `cluster`). Firebase: the service account (`project_id`, `client_email`, `private_key`). Cloudinary: cloud name, API key, API secret.
+2. `npm run dev:api` starts the API on http://localhost:3000.
+3. `npm run dev-token -w apps/api` prints an ID token for `TEST_EMAIL` to use with `curl`.
+
+| Endpoint | Auth | Result |
+|---|---|---|
+| `GET /api/v2/posts` | none | 200, newest 20 posts |
+| `POST /api/v2/posts` `{ caption, mediaUrl }` | Bearer ID token | 201 with the post; 400 invalid body; 401 missing or invalid token |
+
+A new post is written to MongoDB, picked up by one change stream, and sent to clients as Pusher event `inserted` on channel `posts`.
+
 ## Checks
 
 | Command | What it does |
