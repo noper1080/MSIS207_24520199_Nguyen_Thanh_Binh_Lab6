@@ -187,7 +187,10 @@ and the threat model (arbitrary upload, oversized file, spoofed MIME, URL inject
 
 - `packages/mcp-audit-server/src/agent/qaAgent.ts`: `new ToolLoopAgent({ model, instructions, tools, stopWhen: isStepCount(15), toolApproval: { propose_a11y_patch: 'user-approval' } })` from `ai` v7.
   `maxSteps` is banned. Verify names against the installed `ai` types (v6 used `stepCountIs` and `needsApproval`). The model and provider package are decided in the WBS; the API key comes from env.
-- Tools come from MCP clients over stdio: this package's own server (`scan_env_secrets`, `propose_a11y_patch`) and `@playwright/mcp` (accessibility tree via `browser_snapshot`). Chrome DevTools MCP is **not** wired unless the instructor asks.
+- Tools come from MCP clients over stdio: this package's own server (`scan_env_secrets`, `read_component`, `propose_a11y_patch`) and `@playwright/mcp` (accessibility tree via `browser_snapshot`). Chrome DevTools MCP is **not** wired unless the instructor asks.
+- Provider: Google Gemini (`@ai-sdk/google`); MCP client: `@ai-sdk/mcp`. Only `browser_navigate` (localhost) and `browser_snapshot` are taken from Playwright.
+- The 15-step limit covers the whole run: `stopWhen` restarts on every `generate()` call, so the runner also counts the steps of earlier approval rounds.
+- `read_component({ filePath })` is read-only and limited to `.ts`, `.tsx` and `.css` files under `apps/web/src`.
 - `propose_a11y_patch({ filePath, diff })` is the only mutating tool (`readOnlyHint: false`). It validates `filePath` stays under `apps/web/src`, and after approval writes the diff as a `.patch` file in `patches/`.
   It never edits source files itself.
 - `run-qa.ts` runs the agent against the local dev server URL and handles approval requests: print the tool name and the diff, ask `y/N` with `node:readline/promises`, **default deny**, auto-deny when there is no TTY.

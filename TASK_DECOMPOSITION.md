@@ -275,3 +275,51 @@ The slide's tool name `check_env_leaks` is our `scan_env_secrets` (section 12, d
 
 ### Open questions (Ex 2.1)
 None.
+
+---
+
+## Ex 2.2 Bounded QA Agent with Playwright MCP
+
+Source: slide "Exercise 2.2" + slide "Sprint 3 Code Contract" part B (left panel; the `AGENTS.md` panel belongs to Ex 3.1). Rules: section 9; sections 2, 3, 8, 11.
+
+**Checked facts (2026-12-11: `ai` 7.1.4, `@ai-sdk/mcp` 2.0.114, `@playwright/mcp` 0.0.87)**
+- `ToolLoopAgent`, `isStepCount` and `toolApproval: { tool: 'user-approval' }` exist in the installed `ai` types and docs.
+- A manual approval ends `agent.generate()`; the runner adds a `tool-approval-response` and calls `generate()` again. `stopWhen` counts steps **per call**,
+  so `isStepCount(15)` alone would allow 15 more steps after every approval.
+- The `@ai-sdk/mcp` stdio transport probes `server/discover`, so it speaks the 2026-07-28 protocol with our server.
+- `@playwright/mcp` exposes dozens of tools, including page-changing ones (`browser_click`, `browser_evaluate`, `browser_file_upload`).
+
+**Slide code not copied:** `anthropic/claude-3-5-sonnet-20241022` (retired 2025-10-28); `isStepCount(20)` on the first slide (decision 4: 15).
+Chrome DevTools MCP and the `@google/genai` HTTP connection are not wired (decision 10).
+
+### EX22-1 QA agent, propose_a11y_patch tool and runner
+- **Goal:** an agent that audits the local app for accessibility defects and leaked secrets, stops within 15 steps, and writes nothing without a human "yes".
+- **Contract:**
+  - `propose_a11y_patch({ filePath, diff })` in our MCP server: `readOnlyHint: false`, `outputSchema`, `isError` for expected failures.
+    `filePath` must resolve inside `apps/web/src`, and the diff may only touch that file. `git apply --check` must accept it, then it is written to `patches/*.patch`. Source files are never edited.
+  - `agent/qaAgent.ts`: `createQaAgent(...)` returns a `ToolLoopAgent` with `isStepCount(15)` plus the run-wide limit, and `toolApproval: { propose_a11y_patch: 'user-approval' }`; `runQaAgent(...)` handles the approval rounds.
+  - `agent/run-qa.ts`:
+    - Starts both MCP servers over stdio and closes them at the end, also after an error. The AI provider key is not passed to them.
+    - Allow-list of tools: `scan_env_secrets`, `read_component`, `propose_a11y_patch`, `browser_navigate` (localhost only), `browser_snapshot`. Every other Playwright tool is dropped.
+    - The 15-step limit covers the whole run, across approval rounds.
+    - Approval: prints the tool name, the file and the diff, then asks `y/N` with `node:readline/promises`. Only `y` or `yes` approves; anything else, and no TTY, denies.
+    - Target URL: `http://localhost:5173` by default; only `localhost` is accepted.
+  - Page text and file content are untrusted data: the instructions say so, and the allow-list and the approval gate hold even if the model is tricked.
+  - Model and provider key come from `packages/mcp-audit-server/.env`, parsed with Zod.
+- **Files:** `packages/mcp-audit-server/` `package.json`, and in `src/`: `tools/project.ts` (shared path and git helpers), `tools/readComponent.ts`, `tools/proposeA11yPatch.ts`, `tools/proposeA11yPatch.test.ts`, `tools/scanEnvSecretsTool.ts` (uses the helpers), `index.ts`, `agent/qaAgent.ts`, `agent/approval.ts`, `agent/qaAgent.test.ts`, `agent/run-qa.ts`;
+  root `package.json` (`qa` script), `.env.example`, `README.md`.
+- **Acceptance:**
+  - Vitest with the mock model from `ai/test` (no network, no cost): the patch tool does not run before approval or after a denial; a model that loops forever stops at 15 steps in total, also across approvals; empty input and no TTY deny.
+  - Vitest: a path outside `apps/web/src`, a diff that touches another file and a diff that does not apply are refused; a valid one creates exactly one `.patch` file.
+  - Live run: with a temporary unlabelled button in the app, the agent reports it and proposes a patch; answering `N` leaves no file, answering `y` creates one. The planted defect is never committed.
+- **Verify:** `npm run typecheck && npm run lint && npm run test`; `npm run qa` against the dev server.
+- **Commits:**
+  1. `test(agent): add patch guard, approval and step limit cases` (failing first)
+  2. `feat(agent): bounded qa agent with approved a11y patches`
+
+### Commit order
+`docs(spec): add Ex 2.2 WBS` -> EX22-1 (`test`, `feat`).
+
+### Decisions (Ex 2.2)
+1. Provider: Google Gemini through `@ai-sdk/google`, chosen by the developer. `QA_MODEL` in `.env` selects the model, because the free quota differs per model.
+2. A read-only `read_component({ filePath })` is added, limited to `.ts`, `.tsx` and `.css` files in `apps/web/src`. A wrong path returns the file list.
