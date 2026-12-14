@@ -33,11 +33,13 @@ A new post is written to MongoDB, picked up by one change stream, and sent to cl
 
 ### MCP audit server (`packages/mcp-audit-server`)
 
-A Model Context Protocol server (SDK v2, spec 2026-07-28) that gives developer agents one read-only tool:
+A Model Context Protocol server (SDK v2, spec 2026-07-28) that gives developer agents these tools:
 
 | Tool | Input | Result |
 |---|---|---|
 | `scan_env_secrets` | `{ dir }`, relative to the project root | Leaked keys, URLs with credentials, hardcoded secrets, Heroku URLs and `.env` files that git does not ignore. Values are masked. |
+| `read_component` | `{ filePath }` | One `.ts`, `.tsx` or `.css` file from `apps/web/src`. A wrong path returns the file list. |
+| `propose_a11y_patch` | `{ filePath, diff }` | **Writes to disk:** saves a checked diff in `patches/`. It never edits the source file. |
 
 Try it in the MCP Inspector from the repo root:
 
@@ -53,6 +55,24 @@ Do not start it with `npm run`: npm prints a banner to stdout.
 - **Expected failures** (missing directory, path outside the project) return `isError: true` with a hint, so the agent can correct its call. The process keeps running.
 - **Secrets stay local.** A tool result is sent to the model provider, so previews are masked and the content of `.env` files is never read.
 - **stdio only.** A Streamable HTTP version would have to check the `Origin` header (403 on mismatch) and bind to `127.0.0.1`, so that a web page cannot reach the local server.
+
+### QA agent
+
+An AI agent (`ToolLoopAgent`, Google Gemini) that opens the local app through Playwright MCP, reads its accessibility tree, scans for secrets and proposes fixes.
+
+1. Copy the MCP block of `.env.example` to `packages/mcp-audit-server/.env`: a [Google AI Studio](https://aistudio.google.com) key and the model name. Google Chrome must be installed.
+2. Start the API and the web app, then run `npm run qa` in a third terminal.
+3. Review each proposed diff and answer `y` or `N`. Apply a saved patch yourself: `git apply --recount --ignore-whitespace patches/<file>.patch`
+
+| Risk | Guard |
+|---|---|
+| Endless loop, runaway cost | At most 15 steps for the whole run. `isStepCount(15)` alone restarts after every approval, so earlier rounds are counted too. |
+| Unreviewed file change | `propose_a11y_patch` needs an explicit `y`. Any other answer, or no terminal, means no. |
+| Harmful diff | Git must confirm that it applies and edits only the named file in `apps/web/src`. |
+| Prompt injection from page text | Only five tools are available, the browser opens `localhost` only, and the approval gate does not depend on the model. |
+| Leaked key | The MCP servers start without the AI key in their environment. |
+
+Page text and component source are sent to Google, and free-tier data may be used to improve its products: run it on sample data only.
 
 ## Checks
 
