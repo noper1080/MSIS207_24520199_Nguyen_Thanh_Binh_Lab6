@@ -2,6 +2,8 @@
 
 Student: Nguyen Thanh Binh (24520199). All data in this app is fictional sample data.
 
+Coding agents: read [AGENTS.md](AGENTS.md) first.
+
 ## Setup
 
 Requires Node 22 or newer.
