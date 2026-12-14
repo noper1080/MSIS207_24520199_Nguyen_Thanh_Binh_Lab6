@@ -21,7 +21,8 @@ Only verified, real AI defects are logged here. Each entry has the date and a 4-
    it already has, the effect does not run, and the dialog stays closed. Recorded event order: `Escape, Enter, click, close`.
 4. **Verified manual fix:** commit `9cf157c`. `onCancel` prevents the native close and updates React state first; `onClose` ignores a late event
    when the dialog is already open again. Test: a scripted Chrome run of Escape then Enter failed 1 of 15 times before the fix and 0 of 120 after it.
-   That script is not in the repo; the dialog E2E test is planned for Ex 3.1.
+   Since Ex 3.1 a regression test reproduces the gap on every run: "reopens when the trigger is clicked before the close event arrives"
+   in `tests/e2e/auth-dialog.e2e.ts`. It fails with the first version of the component and passes with the fix.
 
 ### #02 [Ex 2.2] Step limit test passed with the limit removed (2026-12-11)
 
