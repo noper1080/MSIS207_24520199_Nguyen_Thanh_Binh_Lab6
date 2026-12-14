@@ -2,6 +2,8 @@
 
 Student: Nguyen Thanh Binh (24520199). All data in this app is fictional sample data.
 
+[![CI](https://github.com/noper1080/MSIS207_24520199_Nguyen_Thanh_Binh_Lab6/actions/workflows/ci.yml/badge.svg)](https://github.com/noper1080/MSIS207_24520199_Nguyen_Thanh_Binh_Lab6/actions/workflows/ci.yml)
+
 Coding agents: read [AGENTS.md](AGENTS.md) first.
 
 ## Setup
@@ -83,6 +85,10 @@ Page text and component source are sent to Google, and free-tier data may be use
 | `npm run typecheck` | `tsc --noEmit` in every package |
 | `npm run lint` | ESLint, zero warnings allowed |
 | `npm run test` | Vitest (pure logic) |
+| `npx playwright test` | E2E flows in Chromium. Run `npx playwright install chromium` once before. |
+
+GitHub Actions runs all four on every push and pull request. The E2E tests build the web app with dummy settings and mock the API, Cloudinary and Pusher;
+any other external request fails the test. No `.env` file or repository secret is needed.
 
 ## Media upload architecture
 

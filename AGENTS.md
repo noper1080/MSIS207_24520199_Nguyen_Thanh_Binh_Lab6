@@ -18,6 +18,7 @@ Node 22 or newer. Each app reads its own `.env` file; `.env.example` documents e
 
 ```bash
 npm ci
+npx playwright install chromium   # once, for the E2E tests
 npm run dev:api   # http://localhost:3000
 npm run dev:web   # http://localhost:5173
 npm run qa        # QA agent, needs both servers and an AI key
