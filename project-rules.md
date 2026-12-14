@@ -201,8 +201,9 @@ and the threat model (arbitrary upload, oversized file, spoofed MIME, URL inject
 - Root `AGENTS.md` (plain Markdown): approved stack; setup and run commands; mandatory verification (`npm run typecheck`, `npm run lint`, `npm run test`, `npx playwright test`);
   code style; boundary rules (what agents must not touch: `.env*`, lockfiles unless asked, secrets); forbidden patterns (the banned list: GridFS, `ReactDOM.render`, Firebase v8, committed secrets, Heroku URLs, MCP v1, `maxSteps`);
   PR rules (atomic commits, tests with every fix). Keep it consistent with this file. No secrets inside it.
+  `packages/mcp-audit-server/AGENTS.md` holds only the rules that differ in that package (the file closest to the code wins).
 - `.github/workflows/ci.yml`, on `push` and `pull_request`: `actions/checkout`, `actions/setup-node` (Node 22, npm cache), `npm ci`, typecheck, lint, Vitest, `npx playwright install --with-deps`, Playwright E2E.
-  **CI uses no real secrets.** Dummy `VITE_*` placeholders are set inline in the workflow so the web app builds; E2E mocks API calls with `page.route`.
+  **CI uses no real secrets.** Dummy `VITE_*` placeholders are set in `playwright.config.ts` so the web app builds the same way locally and in CI; E2E mocks API calls with `page.route`.
 - `tests/e2e`: (1) the feed renders mocked posts with named buttons and correct `aria-pressed` toggling; (2) the auth dialog shows Zod errors, traps nothing, and closes with `Escape`. Use role-based locators and `ariaSnapshot`; no network to real services.
 - Vitest covers pure logic only (`mergePosts`, schemas, sign-request validation, secret scanner, approval helper). A bug fix commit includes its regression test. Fetch mocks include `ok` and `status` and cover 401, 500, abort, and timeout cases.
 - Ex 3.2 has **no code deliverable**: it is career/verification knowledge for the live defense (strict typing and runtime schemas, React 19, PostgreSQL awareness, CI/CD and observability, AI verification discipline, MCP and WCAG).

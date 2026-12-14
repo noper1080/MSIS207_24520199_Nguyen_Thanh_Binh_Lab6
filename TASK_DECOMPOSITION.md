@@ -323,3 +323,57 @@ Chrome DevTools MCP and the `@google/genai` HTTP connection are not wired (decis
 ### Decisions (Ex 2.2)
 1. Provider: Google Gemini through `@ai-sdk/google`, chosen by the developer. `QA_MODEL` in `.env` selects the model, because the free quota differs per model.
 2. A read-only `read_component({ filePath })` is added, limited to `.ts`, `.tsx` and `.css` files in `apps/web/src`. A wrong path returns the file list.
+
+---
+
+## Ex 3.1 AGENTS.md Standard and Verification CI Gates
+
+Source: slide "Exercise 3.1" + slide "Sprint 3 Code Contract" part B (right panel, `AGENTS.md`). Rules: section 10; sections 2, 4, 11, 13.
+
+**Checked facts (2026-12-14)**
+- Latest action versions: `actions/checkout` v7, `actions/setup-node` v7. The GitHub repo is public, so a leaked secret or a failing run is visible to everyone.
+- `@playwright/mcp` already installs an alpha build of `playwright`, and `npx playwright` currently runs that alpha. After `@playwright/test` is added, `npx playwright` must run the stable version the tests use.
+- `package-lock.json` (written on Windows) contains the Linux binaries of Vite's bundler and `tsx` that the CI runner needs.
+
+**Slide content not copied:** "Cloudflare R2 / AWS S3 Presigner" in the stack (provider is Cloudinary, decision 2); `npm run lint` is missing from the slide's pipeline but is one of its four CI gates, so it is added.
+
+### EX31-1 AGENTS.md rulebook
+- **Goal:** any coding agent that opens this repo gets the same short, checkable rules.
+- **Contract:** root `AGENTS.md`, plain Markdown, consistent with `project-rules.md` (which stays the detailed source and is linked):
+  - Approved stack; setup and run commands; repo map.
+  - Mandatory verification: `npm run typecheck`, `npm run lint`, `npm run test`, `npx playwright test`. All must pass before a commit.
+  - Code style; boundaries (never read, print or commit `.env*`; no lockfile edits by hand; no new dependency without approval; nothing is deployed or pushed without approval).
+  - Forbidden patterns: GridFS packages, `ReactDOM.render`, Firebase v8, Heroku URLs, committed secrets, MCP v1 API, `maxSteps`, `any`.
+  - PR rules: one requirement per commit, Conventional Commits, and a regression test with every bug fix.
+- **Files:** `AGENTS.md`, `packages/mcp-audit-server/AGENTS.md`, `README.md` (link).
+- **Acceptance:** every command in the file runs as written; no statement contradicts `project-rules.md`; no secret inside.
+- **Verify:** run each listed command; compare with `project-rules.md` sections 1, 2 and 10.
+- **Commit:** `docs(agents): add AGENTS.md rulebook`
+
+### EX31-2 CI workflow and Playwright E2E
+- **Goal:** type errors, lint errors, failing unit tests and broken core flows are caught on every push and pull request.
+- **Contract:**
+  - `.github/workflows/ci.yml` on `push` and `pull_request`: checkout, Node 22 with npm cache, `npm ci`, typecheck, lint, Vitest, `npx playwright install --with-deps chromium`, Playwright.
+    `permissions: contents: read`, a job timeout, and no repository secrets.
+  - `playwright.config.ts`: builds the web app and serves it on its own port (4173), so it never touches a running dev server. Chromium only. Retries are off: a flaky test must be fixed, not hidden.
+  - The build uses dummy `VITE_*` values, so the tests never use the developer's real `.env` or a real service. API calls are mocked with `page.route`, the Pusher socket with `page.routeWebSocket`, and any other external request fails the test.
+  - `tests/e2e/feed.e2e.ts`: mocked posts render with named buttons; Like and Verify toggle `aria-pressed`; an `ariaSnapshot` of one card; API failure shows an error and "Try again" recovers.
+  - `tests/e2e/auth-dialog.e2e.ts`: an empty submit shows the Zod errors and focuses the first invalid field; `Escape` closes the dialog and returns focus to the trigger;
+    regression for audit entry #01: reopening in the same moment the dialog closes works.
+  - File names end in `.e2e.ts`, so Vitest does not pick them up.
+- **Files:** `.github/workflows/ci.yml`, `playwright.config.ts`, `tests/e2e/` (`package.json`, `tsconfig.json`, `feed.e2e.ts`, `auth-dialog.e2e.ts`, `fixtures.ts`), root `package.json` (`@playwright/test`, `test:e2e`), `package-lock.json`, `README.md` (badge and checks).
+- **Acceptance:**
+  - All tests pass locally and on GitHub Actions, also with the API, the web dev server and every `.env` file absent.
+  - Each gate is proven to fail: a type error, a lint error, a broken unit test and a broken E2E flow each give a non-zero exit code (tried locally, not committed).
+  - Removing the fix for audit entry #01 makes its regression test fail.
+- **Verify:** `npm run typecheck && npm run lint && npm run test && npx playwright test`; the Actions run of the pushed commit is green.
+- **Commits:**
+  1. `test(e2e): cover feed and auth dialog with mocked services`
+  2. `ci: add typecheck, lint, unit and e2e gates`
+
+### Commit order
+`docs(spec): add Ex 3.1 WBS` -> EX31-1 (`docs`) -> EX31-2 (`test`, `ci`).
+
+### Decisions (Ex 3.1, confirmed by the developer)
+1. A nested `packages/mcp-audit-server/AGENTS.md` is added with the rules that differ in that package. The closest file wins.
+2. The dummy `VITE_*` values are set in `playwright.config.ts`, so local runs and CI behave the same.
